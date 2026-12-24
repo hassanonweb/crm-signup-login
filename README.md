@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/hassanonweb/crm-signup-login/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hassanonweb/crm-signup-login/actions/workflows/ci.yml)
 
-Website forms post to one server endpoint. The endpoint validates the submission and writes it
-to **GoHighLevel**, which stays the system of record for contacts. Joining also creates a member
-account, and members sign in to read gated content.
+A NestJS API. Website forms post to one server endpoint, which validates the submission and writes
+it to **GoHighLevel**, the system of record for contacts. Joining also creates a member account,
+and members sign in to read gated content.
 
 - **Capture:** `POST /api/capture` validates, then creates or updates the GoHighLevel contact.
   The CRM token never leaves the server.
@@ -41,7 +41,7 @@ npm run test:coverage
 
 Each criterion is a `describe` block named after it in
 [`test/acceptance/acceptance.test.ts`](test/acceptance/acceptance.test.ts). The tests drive the
-real Express app over HTTP with an in-memory GoHighLevel fake. When `DATABASE_URL` is set (always
+real NestJS app over HTTP with an in-memory GoHighLevel fake. When `DATABASE_URL` is set (always
 in CI), the whole file runs a second time against Postgres.
 
 | #   | Criterion                                                            | What the test checks                                                                                                                                                 |
@@ -91,7 +91,7 @@ CRM contacts: 0
 
 ```text
 CRM contacts before: 1
-  {"id":"36ade820-d7c4-43fe-b78b-689b4c8386a1","consent":"unknown","tags":[],"email":"a@x.com","firstName":"Old","firstTouchSource":"ads"}
+  {"id":"bff80c98-0d59-4dbb-9b6b-e75381184dd0","consent":"unknown","tags":[],"email":"a@x.com","firstName":"Old","firstTouchSource":"ads"}
 
 > POST /api/capture
 > {"email":"  A@X.com ","firstName":"Ada","source":"newsletter"}
@@ -100,9 +100,9 @@ CRM contacts before: 1
 
 CRM calls: 2
   {"method":"findContactByEmail","email":"a@x.com"}
-  {"method":"updateContact","id":"36ade820-d7c4-43fe-b78b-689b4c8386a1","write":{"email":"a@x.com","lastTouchSource":"newsletter","firstName":"Ada"}}
+  {"method":"updateContact","id":"bff80c98-0d59-4dbb-9b6b-e75381184dd0","write":{"email":"a@x.com","lastTouchSource":"newsletter","firstName":"Ada"}}
 CRM contacts after: 1
-  {"id":"36ade820-d7c4-43fe-b78b-689b4c8386a1","consent":"unknown","tags":[],"email":"a@x.com","firstName":"Ada","firstTouchSource":"ads","lastTouchSource":"newsletter"}
+  {"id":"bff80c98-0d59-4dbb-9b6b-e75381184dd0","consent":"unknown","tags":[],"email":"a@x.com","firstName":"Ada","firstTouchSource":"ads","lastTouchSource":"newsletter"}
 ```
 
 ### AC3
@@ -114,7 +114,7 @@ CRM contacts after: 1
 
 ```text
 CRM contact before:
-  {"id":"72d6a957-5d0e-40c4-b366-5354a75b9c04","consent":"withdrawn","tags":[],"email":"a@x.com"}
+  {"id":"73dc714b-bed7-43dc-aa4a-805552b06310","consent":"withdrawn","tags":[],"email":"a@x.com"}
 
 > POST /api/capture
 > {"email":"a@x.com","consent":true,"source":"webinar"}
@@ -123,9 +123,9 @@ CRM contact before:
 
 CRM calls: 2
   {"method":"findContactByEmail","email":"a@x.com"}
-  {"method":"updateContact","id":"72d6a957-5d0e-40c4-b366-5354a75b9c04","write":{"email":"a@x.com","lastTouchSource":"webinar","firstTouchSource":"webinar"}}
+  {"method":"updateContact","id":"73dc714b-bed7-43dc-aa4a-805552b06310","write":{"email":"a@x.com","lastTouchSource":"webinar","firstTouchSource":"webinar"}}
 CRM contact after:
-  {"id":"72d6a957-5d0e-40c4-b366-5354a75b9c04","consent":"withdrawn","tags":[],"email":"a@x.com","lastTouchSource":"webinar","firstTouchSource":"webinar"}
+  {"id":"73dc714b-bed7-43dc-aa4a-805552b06310","consent":"withdrawn","tags":[],"email":"a@x.com","lastTouchSource":"webinar","firstTouchSource":"webinar"}
 ```
 
 ### AC4
@@ -177,32 +177,32 @@ CRM contact after:
 ```text
 RUN  v5.1.2 D:/assessment/crm-assessment
 
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > is rejected with a message, and the CRM is not called 69ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats an empty email the same way 9ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats a whitespace-only email the same way 7ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats an email of the wrong type the same way 9ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > also stops a join submission before it reaches the CRM or creates an account 14ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > updates the existing contact and leaves the count unchanged 7ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > looks the contact up by the normalised email 6ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > creates exactly one contact when the same new email arrives twice at once 11ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > links a joining member to the existing contact instead of creating one 14ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn 6ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn when the box arrives from an HTML form as "on" 6ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn when the contact joins as a member 10ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > never overwrites the first-touch source either 7ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > can open gated content 38ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > no longer accepts the old password, and the reset link only works once 34ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > signs the member out of sessions opened before the reset 27ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused 6ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused after signing out 20ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused for every gated URL, including ones that do not exist 8ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused with a forged or expired session cookie 16ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > refuses a signed-in account whose membership is not active 12ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > is rejected with a message, and the CRM is not called 233ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats an empty email the same way 24ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats a whitespace-only email the same way 21ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats an email of the wrong type the same way 15ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > also stops a join submission before it reaches the CRM or creates an account 26ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > updates the existing contact and leaves the count unchanged 20ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > looks the contact up by the normalised email 16ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > creates exactly one contact when the same new email arrives twice at once 30ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > links a joining member to the existing contact instead of creating one 29ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn 14ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn when the box arrives from an HTML form as "on" 15ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn when the contact joins as a member 17ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > never overwrites the first-touch source either 12ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > can open gated content 50ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > no longer accepts the old password, and the reset link only works once 50ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > signs the member out of sessions opened before the reset 40ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused 12ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused after signing out 31ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused for every gated URL, including ones that do not exist 17ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused with a forged or expired session cookie 31ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > refuses a signed-in account whose membership is not active 23ms
 
  Test Files  1 passed (1)
       Tests  21 passed (21)
-   Start at  19:13:11
-   Duration  1.04s (import 50%, tests 41%, transform 8%, worker 1%)
+   Start at  21:34:31
+   Duration  2.45s (import 56%, tests 35%, transform 9%)
 ```
 
 Whole suite, `npm test`:
@@ -306,19 +306,23 @@ curl -b jar localhost:3000/api/members/content/member-guide
 
 ## Design decisions
 
-**Stack.** TypeScript on Node 22 with Express 5, Prisma and Postgres, Zod for validation, Vitest
-and Supertest for tests. The task is an API with a security boundary, so a small Express app with
-explicit middleware keeps the gate, the cookie and the error handling visible and easy to test.
-Express 5 forwards async errors on its own, which removes a whole class of bugs. A website front
-end (Next.js or a GoHighLevel funnel page) would post to these endpoints.
+**Stack.** NestJS 12 on Node 22 with TypeScript, Prisma and Postgres, Zod for validation, Vitest
+and Supertest for tests. Nest runs on its default Express adapter. The task is an API with a
+security boundary and no pages, which suits Nest: the gate is a guard, validation is a pipe, and
+every error response comes from one exception filter.
 
-**Ports and adapters.** The app depends on a small `CrmClient` interface, not on GoHighLevel.
-[`GoHighLevelClient`](src/crm/gohighlevel/client.ts) implements it for real, and
-[`InMemoryCrm`](src/crm/in-memory-crm.ts) for tests and credential-free local runs. Storage works
-the same way (`Store`, with Prisma and in-memory versions). [`createApp`](src/app.ts) takes its
-dependencies as arguments and never reads the environment, which is what lets the tests run the
-real app with fakes. [`container.ts`](src/container.ts) is the only place that picks
-implementations.
+**Modules and ports.** Each feature is a module (`auth`, `capture`, `content`) and so is each
+outside dependency (`crm`, `members`, `mail`). Services ask for a small interface by injection
+token, such as `CrmClient`, not for GoHighLevel. [`CrmModule`](src/crm/crm.module.ts) picks
+[`GoHighLevelClient`](src/crm/gohighlevel/client.ts) or, for credential-free local runs,
+[`InMemoryCrm`](src/crm/in-memory-crm.ts). Storage works the same way (`Store`, with Prisma and
+in-memory versions). [`AppModule.register(config)`](src/app.module.ts) takes its config as an
+argument and never reads the environment, so the tests run the real app and swap in fakes with
+`overrideProvider`. The business rules in `domain/` do not import Nest at all.
+
+**The gate.** [`ActiveMemberGuard`](src/auth/member.guards.ts) covers the whole members' content
+controller. It marks the response private before deciding, then refuses with `401` or `403` before
+any content is looked up.
 
 **Order of operations on capture.** Validate, then write the CRM, then create the member. Nothing
 invalid reaches the CRM (AC1), and an account is never created for a contact the CRM does not have.
@@ -374,18 +378,19 @@ cannot be skipped by accident. Dependabot keeps npm packages and Actions up to d
 
 ```
 src/
-  app.ts                 builds the Express app from its dependencies
-  server.ts              entry point: config, wiring, graceful shutdown
-  container.ts           picks real or in-memory implementations from config
+  main.ts                entry point: config, startup, graceful shutdown
+  app.module.ts          root module
+  app.setup.ts           app-wide middleware, shared by main.ts and the tests
   config/env.ts          validated environment
+  common/                injection tokens, error filter, Zod pipe, rate limits, request log
   domain/                pure rules: email normalisation, submission schema, contact write policy, errors
-  capture/               capture service (validate -> CRM -> member)
+  capture/               capture controller and service (validate -> CRM -> member)
+  auth/                  auth controller and service, member guards, session cookie, scrypt hasher, tokens
+  content/               public and members-only controllers, static content catalog
   crm/                   CrmClient port, GoHighLevel v2 client and mapper, in-memory fake
-  auth/                  auth service, scrypt hasher, tokens
   members/               Store port, Prisma and in-memory stores
-  http/                  routes, session cookie, middleware (gate, errors, rate limits, request log)
-  content/               static content catalog (public and members-only)
   mail/                  Mailer port, log mailer, in-memory outbox for tests
+  lib/                   logger, per-email lock
 prisma/                  schema and migrations
 scripts/                 prints the evidence under "Test results"
 test/

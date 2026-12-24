@@ -12,6 +12,8 @@ export const RATE_LIMITS = {
   passwordReset: { windowMs: 15 * 60_000, limit: 5 },
 } satisfies Record<string, RateLimitRule>;
 
+export type RateLimits = Record<keyof typeof RATE_LIMITS, RateLimitRule>;
+
 const passThrough: RequestHandler = (_req, _res, next) => {
   next();
 };

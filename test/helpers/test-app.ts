@@ -1,9 +1,14 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
 import type { Express } from 'express';
-import { pino } from 'pino';
 import request from 'supertest';
 
-import { createApp, type AppDependencies } from '../../src/app.js';
+import { AppModule } from '../../src/app.module.js';
+import { APP_OPTIONS, setupApp } from '../../src/app.setup.js';
 import { PasswordHasher } from '../../src/auth/password-hasher.js';
+import { RATE_LIMITS, type RateLimits } from '../../src/common/rate-limit.js';
+import { CLOCK, CRM_CLIENT, MAILER, RATE_LIMIT_RULES, STORE } from '../../src/common/tokens.js';
+import type { Config } from '../../src/config/env.js';
 import { InMemoryCrm } from '../../src/crm/in-memory-crm.js';
 import { InMemoryMailer } from '../../src/mail/mailer.js';
 import type { Store } from '../../src/members/store.js';
@@ -24,10 +29,11 @@ export interface TestApp {
   clock: { now: Date; advance: (ms: number) => void };
 }
 
-export function buildTestApp(
+/** The real Nest app, with fakes swapped in for the CRM, store, mailer, clock and hasher. */
+export async function buildTestApp(
   store: Store,
-  overrides: { rateLimit?: AppDependencies['settings']['rateLimit'] } = {},
-): TestApp {
+  overrides: { rateLimits?: Partial<RateLimits> } = {},
+): Promise<TestApp> {
   const crm = new InMemoryCrm();
   const mailer = new InMemoryMailer();
   const clock = {
@@ -38,23 +44,42 @@ export function buildTestApp(
     },
   };
 
-  const app = createApp({
-    crm,
-    store,
-    mailer,
-    logger: pino({ level: 'silent' }),
-    hasher: fastHasher,
-    now: () => clock.now,
-    settings: {
-      appBaseUrl: 'https://members.example.com',
-      corsOrigins: ['https://www.example.com'],
-      trustProxy: false,
+  const config: Config = {
+    env: 'test',
+    port: 0,
+    logLevel: 'silent',
+    appBaseUrl: 'https://members.example.com',
+    corsOrigins: ['https://www.example.com'],
+    trustProxy: false,
+    store: { driver: 'memory' },
+    crm: { driver: 'memory' },
+    mail: { driver: 'log' },
+    auth: {
       cookieSecure: false,
       sessionTtlMs: 60 * 60 * 1000,
       resetTokenTtlMs: 30 * 60 * 1000,
-      rateLimit: overrides.rateLimit ?? { enabled: false },
     },
-  });
+    rateLimit: { enabled: overrides.rateLimits !== undefined },
+  };
+  const module = await Test.createTestingModule({ imports: [AppModule.register(config)] })
+    .overrideProvider(CRM_CLIENT)
+    .useValue(crm)
+    .overrideProvider(STORE)
+    .useValue(store)
+    .overrideProvider(MAILER)
+    .useValue(mailer)
+    .overrideProvider(CLOCK)
+    .useValue(() => clock.now)
+    .overrideProvider(PasswordHasher)
+    .useValue(fastHasher)
+    .overrideProvider(RATE_LIMIT_RULES)
+    .useValue({ ...RATE_LIMITS, ...overrides.rateLimits })
+    .compile();
+
+  const nest = module.createNestApplication<NestExpressApplication>(APP_OPTIONS);
+  setupApp(nest);
+  await nest.init();
+  const app = nest.getHttpAdapter().getInstance();
 
   return { app, crm, mailer, store, browser: () => request.agent(app), clock };
 }

@@ -11,8 +11,8 @@ import { buildTestApp, GATED_URL, join, PASSWORD, type TestApp } from '../helper
 describe('HTTP behaviour', () => {
   let t: TestApp;
 
-  beforeEach(() => {
-    t = buildTestApp(createInMemoryStore());
+  beforeEach(async () => {
+    t = await buildTestApp(createInMemoryStore());
   });
 
   describe('capture endpoint', () => {
@@ -175,8 +175,8 @@ describe('HTTP behaviour', () => {
     });
 
     it('rate limits repeated sign-in attempts', async () => {
-      t = buildTestApp(createInMemoryStore(), {
-        rateLimit: { enabled: true, rules: { signIn: { windowMs: 60_000, limit: 2 } } },
+      t = await buildTestApp(createInMemoryStore(), {
+        rateLimits: { signIn: { windowMs: 60_000, limit: 2 } },
       });
       const attempt = () =>
         t

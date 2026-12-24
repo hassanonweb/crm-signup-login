@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { RequestHandler } from 'express';
 
-import type { Logger } from '../../lib/logger.js';
+import type { Logger } from '../lib/logger.js';
 
 /** Adds an X-Request-Id and logs one line per request. Bodies and query strings are not logged. */
 export function requestContext(logger: Logger): RequestHandler {

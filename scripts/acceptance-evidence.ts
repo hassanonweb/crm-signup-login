@@ -15,7 +15,7 @@ type Browser = ReturnType<TestApp['browser']>;
 const lines: string[] = [];
 const print = (...text: string[]) => lines.push(...text);
 
-function start(id: string, givenWhen: string, then: string, expected: string): TestApp {
+function start(id: string, givenWhen: string, then: string, expected: string): Promise<TestApp> {
   print(`### ${id}`, '', `- **Given / When:** ${givenWhen}`, `- **Then:** ${then}`);
   print(`- **Expected:** ${expected}`, '- **Actual:**', '', '```text');
   return buildTestApp(createInMemoryStore());
@@ -50,7 +50,7 @@ function printCrmCalls(t: TestApp): void {
 }
 
 async function ac1(): Promise<void> {
-  const t = start(
+  const t = await start(
     'AC1',
     'A submission is missing its email',
     "It is rejected with a message, and the CRM isn't called",
@@ -70,7 +70,7 @@ async function ac1(): Promise<void> {
 }
 
 async function ac2(): Promise<void> {
-  const t = start(
+  const t = await start(
     'AC2',
     'A@X.com is submitted for an existing a@x.com',
     'The contact is updated, and the count is unchanged',
@@ -95,7 +95,7 @@ async function ac2(): Promise<void> {
 }
 
 async function ac3(): Promise<void> {
-  const t = start(
+  const t = await start(
     'AC3',
     'A contact who withdrew consent resubmits with consent ticked',
     'Consent stays withdrawn',
@@ -117,7 +117,7 @@ async function ac3(): Promise<void> {
 }
 
 async function ac4(): Promise<void> {
-  const t = start(
+  const t = await start(
     'AC4',
     'A member resets their password and signs in',
     'Access to gated content works',
@@ -151,7 +151,7 @@ async function ac4(): Promise<void> {
 }
 
 async function ac5(): Promise<void> {
-  const t = start(
+  const t = await start(
     'AC5',
     'A signed-out visitor opens a gated content URL',
     'Access is refused',

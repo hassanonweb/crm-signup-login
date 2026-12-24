@@ -14,7 +14,7 @@ describe.each(STORE_KINDS)('acceptance criteria (%s store)', (storeKind) => {
   let t: TestApp;
 
   beforeEach(async () => {
-    t = buildTestApp(await freshStore(storeKind));
+    t = await buildTestApp(await freshStore(storeKind));
   });
 
   describe('AC1: a submission missing its email', () => {

@@ -1,6 +1,6 @@
 import type { CookieOptions, Request, Response } from 'express';
 
-import type { IssuedSession } from '../auth/auth-service.js';
+import type { IssuedSession } from './auth.service.js';
 
 export interface CookieSettings {
   secure: boolean;
