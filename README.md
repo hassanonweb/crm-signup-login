@@ -1,6 +1,6 @@
 # CRM-backed signup and login
 
-[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![CI](https://github.com/hassanonweb/crm-signup-login/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hassanonweb/crm-signup-login/actions/workflows/ci.yml)
 
 Website forms post to one server endpoint. The endpoint validates the submission and writes it
 to **GoHighLevel**, which stays the system of record for contacts. Joining also creates a member
@@ -56,6 +56,163 @@ Around them: unit tests for normalisation, validation and the contact write poli
 GoHighLevel client against a mocked `fetch` (request shapes, retries, no token in errors), the
 password hasher and tokens, config validation, and a storage contract suite that holds the
 in-memory and Postgres stores to the same behaviour.
+
+## Test results
+
+Real output, captured on Node 22 with the in-memory store. `npm run evidence`
+([`scripts/acceptance-evidence.ts`](scripts/acceptance-evidence.ts)) sends the same requests as the
+main test for each criterion, through the same app and CRM fake, and prints what came back. `>` is
+the request and `<` is the response. Contact ids are random, so they differ on each run. In AC4 the
+member has already joined, and the one-time reset token is replaced with a placeholder.
+
+### AC1
+
+- **Given / When:** A submission is missing its email
+- **Then:** It is rejected with a message, and the CRM isn't called
+- **Expected:** `422` with `Email is required.`, and zero CRM calls
+- **Actual:**
+
+```text
+> POST /api/capture
+> {"firstName":"Ada","source":"footer","consent":true}
+< 422
+< {"error":{"code":"VALIDATION_FAILED","message":"Email is required.","fields":{"email":"Email is required."}}}
+
+CRM calls: 0
+CRM contacts: 0
+```
+
+### AC2
+
+- **Given / When:** A@X.com is submitted for an existing a@x.com
+- **Then:** The contact is updated, and the count is unchanged
+- **Expected:** `202`, one contact before and after, an update and no create
+- **Actual:**
+
+```text
+CRM contacts before: 1
+  {"id":"36ade820-d7c4-43fe-b78b-689b4c8386a1","consent":"unknown","tags":[],"email":"a@x.com","firstName":"Old","firstTouchSource":"ads"}
+
+> POST /api/capture
+> {"email":"  A@X.com ","firstName":"Ada","source":"newsletter"}
+< 202
+< {"message":"Thanks, we have your details."}
+
+CRM calls: 2
+  {"method":"findContactByEmail","email":"a@x.com"}
+  {"method":"updateContact","id":"36ade820-d7c4-43fe-b78b-689b4c8386a1","write":{"email":"a@x.com","lastTouchSource":"newsletter","firstName":"Ada"}}
+CRM contacts after: 1
+  {"id":"36ade820-d7c4-43fe-b78b-689b4c8386a1","consent":"unknown","tags":[],"email":"a@x.com","firstName":"Ada","firstTouchSource":"ads","lastTouchSource":"newsletter"}
+```
+
+### AC3
+
+- **Given / When:** A contact who withdrew consent resubmits with consent ticked
+- **Then:** Consent stays withdrawn
+- **Expected:** `202`, stored consent is still `withdrawn`, and the update sent no `consent` field
+- **Actual:**
+
+```text
+CRM contact before:
+  {"id":"72d6a957-5d0e-40c4-b366-5354a75b9c04","consent":"withdrawn","tags":[],"email":"a@x.com"}
+
+> POST /api/capture
+> {"email":"a@x.com","consent":true,"source":"webinar"}
+< 202
+< {"message":"Thanks, we have your details."}
+
+CRM calls: 2
+  {"method":"findContactByEmail","email":"a@x.com"}
+  {"method":"updateContact","id":"72d6a957-5d0e-40c4-b366-5354a75b9c04","write":{"email":"a@x.com","lastTouchSource":"webinar","firstTouchSource":"webinar"}}
+CRM contact after:
+  {"id":"72d6a957-5d0e-40c4-b366-5354a75b9c04","consent":"withdrawn","tags":[],"email":"a@x.com","lastTouchSource":"webinar","firstTouchSource":"webinar"}
+```
+
+### AC4
+
+- **Given / When:** A member resets their password and signs in
+- **Then:** Access to gated content works
+- **Expected:** `202`, `200`, `200`, then `200` with the gated content
+- **Actual:**
+
+```text
+> POST /api/auth/password-reset
+> {"email":"Member@X.com"}
+< 202
+< {"message":"If an account exists for that email, we have sent a link to reset the password."}
+
+> POST /api/auth/password-reset/confirm
+> {"token":"<token from the email>","password":"a brand new passphrase"}
+< 200
+< {"message":"Your password has been changed. Please sign in."}
+
+> POST /api/auth/sign-in
+> {"email":"member@x.com","password":"a brand new passphrase"}
+< 200
+< {"member":{"email":"member@x.com","membershipStatus":"ACTIVE"}}
+
+> GET /api/members/content/member-guide
+< 200
+< {"item":{"slug":"member-guide","title":"Member guide","body":"Members-only guide to getting the most out of your membership.","access":"members"}}
+```
+
+### AC5
+
+- **Given / When:** A signed-out visitor opens a gated content URL
+- **Then:** Access is refused
+- **Expected:** `401`, no gated content in the body, and the response is not cacheable
+- **Actual:**
+
+```text
+> GET /api/members/content/member-guide
+< 401
+< Cache-Control: private, no-store
+< {"error":{"code":"AUTHENTICATION_REQUIRED","message":"Please sign in to view this content."}}
+```
+
+### Test run
+
+`npx vitest run --reporter=verbose test/acceptance/acceptance.test.ts`
+
+```text
+RUN  v5.1.2 D:/assessment/crm-assessment
+
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > is rejected with a message, and the CRM is not called 69ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats an empty email the same way 9ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats a whitespace-only email the same way 7ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats an email of the wrong type the same way 9ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > also stops a join submission before it reaches the CRM or creates an account 14ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > updates the existing contact and leaves the count unchanged 7ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > looks the contact up by the normalised email 6ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > creates exactly one contact when the same new email arrives twice at once 11ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > links a joining member to the existing contact instead of creating one 14ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn 6ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn when the box arrives from an HTML form as "on" 6ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn when the contact joins as a member 10ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > never overwrites the first-touch source either 7ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > can open gated content 38ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > no longer accepts the old password, and the reset link only works once 34ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > signs the member out of sessions opened before the reset 27ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused 6ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused after signing out 20ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused for every gated URL, including ones that do not exist 8ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused with a forged or expired session cookie 16ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > refuses a signed-in account whose membership is not active 12ms
+
+ Test Files  1 passed (1)
+      Tests  21 passed (21)
+   Start at  19:13:11
+   Duration  1.04s (import 50%, tests 41%, transform 8%, worker 1%)
+```
+
+Whole suite, `npm test`:
+
+```text
+ Test Files  9 passed (9)
+      Tests  110 passed (110)
+```
+
+CI also runs the storage-backed tests against Postgres, so its total is higher.
 
 ## How duplicates are matched
 
@@ -230,6 +387,7 @@ src/
   content/               static content catalog (public and members-only)
   mail/                  Mailer port, log mailer, in-memory outbox for tests
 prisma/                  schema and migrations
+scripts/                 prints the evidence under "Test results"
 test/
   acceptance/            AC1 to AC5, end to end over HTTP
   integration/           HTTP behaviour, store contract (memory and Postgres)
