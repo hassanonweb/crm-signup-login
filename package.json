@@ -14,7 +14,7 @@
     "dev": "concurrently --kill-others --names api,web \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
     "build": "npm run build --workspaces",
     "start": "concurrently --kill-others --names api,web \"npm run start -w apps/api\" \"npm run start -w apps/web\"",
-    "lint": "eslint .",
+    "lint": "npm run typegen -w apps/web && eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "npm run typecheck --workspaces",
