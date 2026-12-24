@@ -11,6 +11,8 @@ export function requestContext(logger: Logger): RequestHandler {
     const requestId = incoming && /^[\w-]{1,64}$/.test(incoming) ? incoming : randomUUID();
     res.setHeader('X-Request-Id', requestId);
 
+    // originalUrl, not path: routers rewrite req.path. The query string is dropped.
+    const path = req.originalUrl.split('?')[0];
     const started = process.hrtime.bigint();
     res.on('finish', () => {
       const ms = Number(process.hrtime.bigint() - started) / 1e6;
@@ -18,7 +20,7 @@ export function requestContext(logger: Logger): RequestHandler {
         {
           requestId,
           method: req.method,
-          path: req.path,
+          path,
           status: res.statusCode,
           ms: Math.round(ms),
         },
