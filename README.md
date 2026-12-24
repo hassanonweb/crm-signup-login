@@ -76,7 +76,8 @@ the real pages, with the Next.js production build talking to the real API. They 
 the Back button after signing out, and a member whose membership was cancelled.
 
 Around them: unit tests for normalisation, validation and the contact write policy, the
-GoHighLevel client against a mocked `fetch` (request shapes, retries, no token in errors), the
+GoHighLevel client against a mocked `fetch` (request shapes, retries, no token in errors) and over
+HTTP against a [server that follows GoHighLevel's published API rules](apps/api/test/helpers/ghl-server.ts), the
 password hasher and tokens, config validation, and a storage contract suite that holds the
 in-memory and Postgres stores to the same behaviour.
 
@@ -114,7 +115,7 @@ CRM contacts: 0
 
 ```text
 CRM contacts before: 1
-  {"id":"e2a0c551-bcc1-4480-ac19-736becd5f495","consent":"unknown","tags":[],"email":"a@x.com","firstName":"Old","firstTouchSource":"ads"}
+  {"id":"ffe11fff-18d5-43fb-ab7f-5fd9fc8b765a","consent":"unknown","tags":[],"email":"a@x.com","firstName":"Old","firstTouchSource":"ads"}
 
 > POST /api/capture
 > {"email":"  A@X.com ","firstName":"Ada","source":"newsletter"}
@@ -123,9 +124,9 @@ CRM contacts before: 1
 
 CRM calls: 2
   {"method":"findContactByEmail","email":"a@x.com"}
-  {"method":"updateContact","id":"e2a0c551-bcc1-4480-ac19-736becd5f495","write":{"email":"a@x.com","lastTouchSource":"newsletter","firstName":"Ada"}}
+  {"method":"updateContact","id":"ffe11fff-18d5-43fb-ab7f-5fd9fc8b765a","write":{"email":"a@x.com","lastTouchSource":"newsletter","firstName":"Ada"}}
 CRM contacts after: 1
-  {"id":"e2a0c551-bcc1-4480-ac19-736becd5f495","consent":"unknown","tags":[],"email":"a@x.com","firstName":"Ada","firstTouchSource":"ads","lastTouchSource":"newsletter"}
+  {"id":"ffe11fff-18d5-43fb-ab7f-5fd9fc8b765a","consent":"unknown","tags":[],"email":"a@x.com","firstName":"Ada","firstTouchSource":"ads","lastTouchSource":"newsletter"}
 ```
 
 ### AC3
@@ -137,7 +138,7 @@ CRM contacts after: 1
 
 ```text
 CRM contact before:
-  {"id":"65f8f63c-f3c6-4e58-b378-2adf706e0d84","consent":"withdrawn","tags":[],"email":"a@x.com"}
+  {"id":"fbf35ff6-eb70-472a-b1ee-04658d800acd","consent":"withdrawn","tags":[],"email":"a@x.com"}
 
 > POST /api/capture
 > {"email":"a@x.com","consent":true,"source":"webinar"}
@@ -146,9 +147,9 @@ CRM contact before:
 
 CRM calls: 2
   {"method":"findContactByEmail","email":"a@x.com"}
-  {"method":"updateContact","id":"65f8f63c-f3c6-4e58-b378-2adf706e0d84","write":{"email":"a@x.com","lastTouchSource":"webinar","firstTouchSource":"webinar"}}
+  {"method":"updateContact","id":"fbf35ff6-eb70-472a-b1ee-04658d800acd","write":{"email":"a@x.com","lastTouchSource":"webinar","firstTouchSource":"webinar"}}
 CRM contact after:
-  {"id":"65f8f63c-f3c6-4e58-b378-2adf706e0d84","consent":"withdrawn","tags":[],"email":"a@x.com","lastTouchSource":"webinar","firstTouchSource":"webinar"}
+  {"id":"fbf35ff6-eb70-472a-b1ee-04658d800acd","consent":"withdrawn","tags":[],"email":"a@x.com","lastTouchSource":"webinar","firstTouchSource":"webinar"}
 ```
 
 ### AC4
@@ -200,39 +201,39 @@ CRM contact after:
 ```text
 RUN  v5.1.2 D:/assessment/crm-assessment/apps/api
 
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > is rejected with a message, and the CRM is not called 276ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats an empty email the same way 27ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats a whitespace-only email the same way 26ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats an email of the wrong type the same way 17ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > also stops a join submission before it reaches the CRM or creates an account 28ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > updates the existing contact and leaves the count unchanged 22ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > looks the contact up by the normalised email 18ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > creates exactly one contact when the same new email arrives twice at once 28ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > links a joining member to the existing contact instead of creating one 32ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn 18ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn when the box arrives from an HTML form as "on" 18ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn when the contact joins as a member 19ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > never overwrites the first-touch source either 15ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > can open gated content 47ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > no longer accepts the old password, and the reset link only works once 68ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > signs the member out of sessions opened before the reset 89ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused 28ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused after signing out 68ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused for every gated URL, including ones that do not exist 49ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused with a forged or expired session cookie 64ms
- ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > refuses a signed-in account whose membership is not active 46ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > is rejected with a message, and the CRM is not called 447ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats an empty email the same way 44ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats a whitespace-only email the same way 35ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > treats an email of the wrong type the same way 25ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC1: a submission missing its email > also stops a join submission before it reaches the CRM or creates an account 39ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > updates the existing contact and leaves the count unchanged 31ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > looks the contact up by the normalised email 34ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > creates exactly one contact when the same new email arrives twice at once 45ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC2: A@X.com is submitted for an existing a@x.com > links a joining member to the existing contact instead of creating one 40ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn 28ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn when the box arrives from an HTML form as "on" 29ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > keeps consent withdrawn when the contact joins as a member 27ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC3: a contact who withdrew consent resubmits with consent ticked > never overwrites the first-touch source either 22ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > can open gated content 89ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > no longer accepts the old password, and the reset link only works once 75ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC4: a member resets their password and signs in > signs the member out of sessions opened before the reset 73ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused 19ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused after signing out 41ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused for every gated URL, including ones that do not exist 27ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > is refused with a forged or expired session cookie 33ms
+ ✓ test/acceptance/acceptance.test.ts > acceptance criteria (memory store) > AC5: a signed-out visitor opens a gated content URL > refuses a signed-in account whose membership is not active 32ms
 
  Test Files  1 passed (1)
       Tests  21 passed (21)
-   Start at  23:16:23
-   Duration  2.83s (import 53%, tests 41%, transform 6%)
+   Start at  23:37:05
+   Duration  4.43s (import 63%, tests 30%, transform 7%)
 ```
 
 Whole API suite, `npm run test:api`:
 
 ```text
- Test Files  9 passed (9)
-      Tests  110 passed (110)
+ Test Files  10 passed (10)
+      Tests  120 passed (120)
 ```
 
 CI also runs the storage-backed tests against Postgres, so its total is higher.
@@ -267,11 +268,15 @@ Browser tests, `npm run test:e2e`:
    `GET /contacts/search/duplicate?locationId=…&email=…`. If one exists it is updated with
    `PUT /contacts/{id}`; otherwise it is created.
 3. **Creates go through upsert.** New contacts use `POST /contacts/upsert`, so if another server
-   created the same email a moment earlier, GoHighLevel merges instead of duplicating.
-4. **No racing with yourself.** Within one process, submissions for the same email run one after
+   created the same email a moment earlier, GoHighLevel merges instead of duplicating. Upsert can
+   also match someone by phone, so consent, first-touch source and tags are sent only after its
+   answer says whether the contact is new.
+4. **The primary email is left alone.** GoHighLevel also finds contacts by their additional emails.
+   Updates never send the email back, so a match on one of those cannot replace the primary one.
+5. **No racing with yourself.** Within one process, submissions for the same email run one after
    another ([`KeyedLock`](apps/api/src/lib/keyed-lock.ts)), so a double-clicked button cannot create two
    contacts. Across several servers, step 3 is the backstop.
-5. **The fake does not help.** The in-memory CRM matches emails byte for byte, so the AC2 test
+6. **The fake does not help.** The in-memory CRM matches emails byte for byte, so the AC2 test
    only passes because our code normalised the email, not because the fake was lenient.
 
 Member accounts use the same normalised email with a unique index in Postgres, so the database
@@ -284,14 +289,14 @@ in a CRM: password hashes and session state.
 
 ### GoHighLevel contact
 
-| Field                            | Where in GoHighLevel                   | Rule                                                                                                                                      |
-| -------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `email`                          | built-in                               | Normalised. The match key.                                                                                                                |
-| `firstName`, `lastName`, `phone` | built-in                               | Updated only when the form sends a value, so a short form never blanks out a longer one.                                                  |
-| first-touch source               | custom field + built-in `source`       | **Protected.** Written only while empty. `source` is set on create only.                                                                  |
-| last-touch source                | custom field                           | Updated on every submission.                                                                                                              |
-| consent status                   | custom field (`granted` / `withdrawn`) | **Protected.** A ticked box can grant; nothing a form sends can undo `withdrawn`. Do Not Disturb on the contact also counts as withdrawn. |
-| `member` tag                     | tags                                   | Added on join through `POST /contacts/{id}/tags`, which adds without replacing other tags.                                                |
+| Field                            | Where in GoHighLevel                   | Rule                                                                                                                                                              |
+| -------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `email`                          | built-in                               | Normalised. The match key.                                                                                                                                        |
+| `firstName`, `lastName`, `phone` | built-in                               | Updated only when the form sends a value, so a short form never blanks out a longer one.                                                                          |
+| first-touch source               | custom field + built-in `source`       | **Protected.** Written only while empty. `source` is set on create only.                                                                                          |
+| last-touch source                | custom field                           | Updated on every submission.                                                                                                                                      |
+| consent status                   | custom field (`granted` / `withdrawn`) | **Protected.** A ticked box can grant; nothing a form sends can undo `withdrawn`. An email unsubscribe or Do Not Disturb on the contact also counts as withdrawn. |
+| `member` tag                     | tags                                   | Added on join through `POST /contacts/{id}/tags`, which adds without replacing other tags.                                                                        |
 
 Withdrawals come from the CRM side (an unsubscribe, a GoHighLevel workflow, or staff), never from
 a form. An unticked consent box means "no change", not "withdraw", because forms often leave the
@@ -415,7 +420,11 @@ from starting.
 2. Create a Private Integration with the `contacts.readonly` and `contacts.write` scopes and put the
    token in `GHL_API_TOKEN`, with the sub-account id in `GHL_LOCATION_ID`.
 3. Optionally, add a workflow that sets **Consent status** to `withdrawn` when a contact
-   unsubscribes. Do Not Disturb is already read as a withdrawal either way.
+   unsubscribes. An email unsubscribe or Do Not Disturb is already read as a withdrawal either way.
+
+To check the setup against the real account, run `npm run ghl:check -w apps/api`. It puts one test
+contact through AC1 to AC3 and then deletes it. Use a test sub-account if yours has workflows that
+react to new contacts.
 
 ## CI
 

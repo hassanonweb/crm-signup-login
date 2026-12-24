@@ -1,3 +1,4 @@
+import { withoutProtectedFields } from '../../domain/contact-policy.js';
 import { CrmUnavailableError } from '../../domain/errors.js';
 import type { ContactWrite, CrmClient, CrmContact } from '../types.js';
 
@@ -26,7 +27,7 @@ const MAX_RETRY_AFTER_MS = 10_000;
 
 /**
  * GoHighLevel API v2 (LeadConnector) contacts client.
- * https://highlevel.stoplight.io/docs/integrations
+ * https://github.com/GoHighLevel/highlevel-api-docs/blob/main/apps/contacts.json
  *
  * Credentials stay here, on the server. Errors carry the upstream status but never the token,
  * the request body or the response body, so nothing sensitive reaches logs or clients.
@@ -55,31 +56,52 @@ export class GoHighLevelClient implements CrmClient {
   /**
    * Uses the upsert endpoint rather than plain create, so that if another server created the
    * same email a moment ago, GoHighLevel merges into that contact instead of duplicating it.
+   *
+   * Upsert can also match an existing contact by phone, so protected fields and tags are held
+   * back until the answer says whose contact it is.
    */
   async createContact(write: ContactWrite): Promise<CrmContact> {
-    const payload = {
-      locationId: this.config.locationId,
-      ...toGhlBody(write, this.config.fields, { includeSource: true }),
-      ...(write.addTags?.length ? { tags: write.addTags } : {}),
-    };
-    const body = await this.request<{ contact: GhlContact }>('POST', '/contacts/upsert', payload);
-    return fromGhlContact(body.contact, this.config.fields);
+    const { firstTouchSource, consent, addTags, ...unprotected } = write;
+    const { new: isNew, contact } = await this.request<{ new: boolean; contact: GhlContact }>(
+      'POST',
+      '/contacts/upsert',
+      {
+        locationId: this.config.locationId,
+        ...toGhlBody(unprotected, this.config.fields, { includeSource: false }),
+      },
+    );
+
+    const heldBack: ContactWrite = { email: write.email, firstTouchSource, consent, addTags };
+    const existing = fromGhlContact(contact, this.config.fields);
+    return this.update(contact.id, isNew ? heldBack : withoutProtectedFields(heldBack, existing), {
+      includeSource: isNew,
+      current: contact,
+    });
   }
 
   async updateContact(id: string, write: ContactWrite): Promise<CrmContact> {
-    const contactPath = `/contacts/${encodeURIComponent(id)}`;
-    const body = await this.request<{ contact: GhlContact }>(
-      'PUT',
-      contactPath,
-      toGhlBody(write, this.config.fields, { includeSource: false }),
-    );
-    let contact = body.contact;
+    return this.update(id, write, { includeSource: false });
+  }
 
-    if (write.addTags?.length) {
-      await this.request('POST', `${contactPath}/tags`, { tags: write.addTags });
-      contact = { ...contact, tags: [...new Set([...(contact.tags ?? []), ...write.addTags])] };
-    }
-    return fromGhlContact(contact, this.config.fields);
+  private async update(
+    id: string,
+    write: ContactWrite,
+    options: { includeSource: boolean; current?: GhlContact },
+  ): Promise<CrmContact> {
+    const contactPath = `/contacts/${encodeURIComponent(id)}`;
+    // The email is how the contact was found, so it is not sent back. It may be one of the
+    // contact's additional emails, and sending it would replace their primary one.
+    const body = toGhlBody({ ...write, email: undefined }, this.config.fields, options);
+    const { contact } =
+      options.current && Object.keys(body).length === 0
+        ? { contact: options.current }
+        : await this.request<{ contact: GhlContact }>('PUT', contactPath, body);
+    if (!write.addTags?.length) return fromGhlContact(contact, this.config.fields);
+
+    // "tags" on the contact itself would replace the ones already there.
+    await this.request('POST', `${contactPath}/tags`, { tags: write.addTags });
+    const tags = [...new Set([...(contact.tags ?? []), ...write.addTags])];
+    return fromGhlContact({ ...contact, tags }, this.config.fields);
   }
 
   private async request<T>(method: HttpMethod, path: string, payload?: unknown): Promise<T> {

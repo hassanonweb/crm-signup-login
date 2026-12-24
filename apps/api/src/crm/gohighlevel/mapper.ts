@@ -15,12 +15,14 @@ export interface GhlContact {
   lastName?: string | null;
   phone?: string | null;
   dnd?: boolean | null;
+  /** Per channel, and separate from `dnd`. Unsubscribing from email is recorded here. */
+  dndSettings?: { Email?: { status?: string } | null } | null;
   tags?: string[] | null;
   customFields?: { id: string; value?: unknown }[] | null;
 }
 
 export interface GhlContactBody {
-  email: string;
+  email?: string;
   firstName?: string;
   lastName?: string;
   phone?: string;
@@ -41,9 +43,12 @@ export function fromGhlContact(raw: GhlContact, fields: GhlFieldIds): CrmContact
   const custom = new Map((raw.customFields ?? []).map((field) => [field.id, field.value]));
   const consentValue = text(custom.get(fields.consentStatus))?.toLowerCase();
 
-  // A contact who is on Do Not Disturb in GoHighLevel has withdrawn, whatever the custom field says.
+  // Someone who unsubscribed from email or is on Do Not Disturb has withdrawn, whatever the custom
+  // field says. A channel is blocked when its status is "active" or "permanent".
+  const emailDnd = raw.dndSettings?.Email?.status;
+  const blocked = raw.dnd === true || emailDnd === 'active' || emailDnd === 'permanent';
   let consent: ConsentStatus = 'unknown';
-  if (raw.dnd === true || consentValue === CONSENT_WITHDRAWN) consent = 'withdrawn';
+  if (blocked || consentValue === CONSENT_WITHDRAWN) consent = 'withdrawn';
   else if (consentValue === CONSENT_GRANTED) consent = 'granted';
 
   return {
@@ -65,11 +70,12 @@ export function fromGhlContact(raw: GhlContact, fields: GhlFieldIds): CrmContact
  * endpoint so existing tags are never replaced.
  */
 export function toGhlBody(
-  write: ContactWrite,
+  write: Partial<ContactWrite>,
   fields: GhlFieldIds,
   options: { includeSource: boolean },
 ): GhlContactBody {
-  const body: GhlContactBody = { email: write.email };
+  const body: GhlContactBody = {};
+  if (write.email !== undefined) body.email = write.email;
   if (write.firstName !== undefined) body.firstName = write.firstName;
   if (write.lastName !== undefined) body.lastName = write.lastName;
   if (write.phone !== undefined) body.phone = write.phone;
@@ -77,7 +83,7 @@ export function toGhlBody(
   const customFields: { id: string; field_value: string }[] = [];
   if (write.firstTouchSource !== undefined) {
     customFields.push({ id: fields.firstTouchSource, field_value: write.firstTouchSource });
-    // GoHighLevel's built-in "source" is also first-touch by nature, so it is set on create only.
+    // GoHighLevel's built-in "source" is also first-touch by nature, so it is set on new contacts only.
     if (options.includeSource) body.source = write.firstTouchSource;
   }
   if (write.lastTouchSource !== undefined) {

@@ -88,8 +88,12 @@ describe('GoHighLevelClient', () => {
     await expect(client.findContactByEmail('nobody@x.com')).resolves.toBeNull();
   });
 
-  it('creates through upsert with the location, custom fields, source and tags', async () => {
-    const { client, call } = setup(json({ new: true, contact: ghlContact }));
+  it('creates through upsert, then adds the protected fields and tags to the new contact', async () => {
+    const { client, call } = setup(
+      json({ new: true, contact: { id: 'c1', customFields: [] } }, 201),
+      json({ succeeded: true, contact: ghlContact }),
+      json({ tags: ['member'] }, 201),
+    );
 
     await client.createContact({
       email: 'a@x.com',
@@ -108,14 +112,20 @@ describe('GoHighLevelClient', () => {
       locationId: 'loc_123',
       email: 'a@x.com',
       firstName: 'Ada',
+      customFields: [{ id: 'cf_last', field_value: 'ads' }],
+    });
+    expect(call(1)).toMatchObject({
+      url: 'https://services.leadconnectorhq.com/contacts/c1',
+      method: 'PUT',
+    });
+    expect(call(1).body).toEqual({
       source: 'ads',
-      tags: ['member'],
       customFields: [
         { id: 'cf_first', field_value: 'ads' },
-        { id: 'cf_last', field_value: 'ads' },
         { id: 'cf_consent', field_value: 'granted' },
       ],
     });
+    expect(call(2).body).toEqual({ tags: ['member'] });
   });
 
   it('updates with only the fields it was given, and adds tags without replacing them', async () => {
@@ -135,9 +145,8 @@ describe('GoHighLevelClient', () => {
       url: 'https://services.leadconnectorhq.com/contacts/c1',
       method: 'PUT',
     });
-    // No first-touch source, no consent, no built-in source and no tags on the PUT.
+    // No email, first-touch source, consent, built-in source or tags on the PUT.
     expect(call(0).body).toEqual({
-      email: 'a@x.com',
       customFields: [{ id: 'cf_last', field_value: 'webinar' }],
     });
     expect(call(1)).toMatchObject({
@@ -191,6 +200,11 @@ describe('GoHighLevelClient', () => {
 describe('fromGhlContact', () => {
   it('reads Do Not Disturb as a withdrawal even if the consent field says granted', () => {
     expect(fromGhlContact({ ...ghlContact, dnd: true }, fields).consent).toBe('withdrawn');
+  });
+
+  it('ignores an email channel that is not blocked', () => {
+    const raw = { ...ghlContact, dndSettings: { Email: { status: 'inactive' } } };
+    expect(fromGhlContact(raw, fields).consent).toBe('granted');
   });
 
   it.each([

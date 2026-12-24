@@ -10,6 +10,7 @@ import { RATE_LIMITS, type RateLimits } from '../../src/common/rate-limit.js';
 import { CLOCK, CRM_CLIENT, MAILER, RATE_LIMIT_RULES, STORE } from '../../src/common/tokens.js';
 import type { Config } from '../../src/config/env.js';
 import { InMemoryCrm } from '../../src/crm/in-memory-crm.js';
+import type { CrmClient } from '../../src/crm/types.js';
 import { InMemoryMailer } from '../../src/mail/mailer.js';
 import type { Store } from '../../src/members/store.js';
 
@@ -32,7 +33,7 @@ export interface TestApp {
 /** The real Nest app, with fakes swapped in for the CRM, store, mailer, clock and hasher. */
 export async function buildTestApp(
   store: Store,
-  overrides: { rateLimits?: Partial<RateLimits> } = {},
+  overrides: { rateLimits?: Partial<RateLimits>; crm?: CrmClient } = {},
 ): Promise<TestApp> {
   const crm = new InMemoryCrm();
   const mailer = new InMemoryMailer();
@@ -63,7 +64,7 @@ export async function buildTestApp(
   };
   const module = await Test.createTestingModule({ imports: [AppModule.register(config)] })
     .overrideProvider(CRM_CLIENT)
-    .useValue(crm)
+    .useValue(overrides.crm ?? crm)
     .overrideProvider(STORE)
     .useValue(store)
     .overrideProvider(MAILER)

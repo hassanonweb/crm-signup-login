@@ -24,23 +24,26 @@ export function planContactWrite(
   const write: ContactWrite = {
     email: submission.email,
     lastTouchSource: submission.source,
+    firstTouchSource: submission.source,
   };
 
   if (submission.firstName !== undefined) write.firstName = submission.firstName;
   if (submission.lastName !== undefined) write.lastName = submission.lastName;
   if (submission.phone !== undefined) write.phone = submission.phone;
 
-  if (!existing?.firstTouchSource) {
-    write.firstTouchSource = submission.source;
-  }
-
-  if (submission.consent && existing?.consent !== 'withdrawn') {
-    write.consent = 'granted';
-  }
+  if (submission.consent) write.consent = 'granted';
 
   if (options.joining && !existing?.tags.includes(MEMBER_TAG)) {
     write.addTags = [MEMBER_TAG];
   }
 
-  return write;
+  return existing ? withoutProtectedFields(write, existing) : write;
+}
+
+/** Drops every field that this contact's current state protects from being written. */
+export function withoutProtectedFields(write: ContactWrite, existing: CrmContact): ContactWrite {
+  const allowed = { ...write };
+  if (existing.firstTouchSource) delete allowed.firstTouchSource;
+  if (existing.consent === 'withdrawn') delete allowed.consent;
+  return allowed;
 }
