@@ -19,6 +19,22 @@ creates a member account, and members sign in to read gated content.
 - **Login and gating:** sign-in, sign-out and password reset. Gated content returns `401` when
   signed out and `403` without an active membership.
 
+## Status
+
+Every requirement and all five acceptance criteria in the brief are implemented and tested. What has
+and has not been checked:
+
+| Area                         | Checked by                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------- |
+| AC1 to AC5, API              | Acceptance tests over HTTP, on the in-memory store and on Postgres (in CI)       |
+| AC1, AC4 and AC5, web pages  | Browser tests with the production web build and the real API                     |
+| GoHighLevel client           | Its real HTTP requests, against a server built from GoHighLevel's published spec |
+| **Live GoHighLevel account** | **Not tested yet.** Needs an account and a token                                 |
+| **Sending reset emails**     | **Not included.** Links are printed to the server log in development             |
+
+The live check is ready to run once there is an account: `npm run ghl:check -w apps/api` (see
+[GoHighLevel setup](#gohighlevel-setup)).
+
 ## Quick start
 
 Requirements: Node 22.12+, and Docker for Postgres (or any Postgres 14+).
@@ -56,12 +72,26 @@ npm run test:e2e       # browser tests: builds the web app and starts both apps 
 Gated content, signed in: [screenshot](docs/screenshots/member-content.png). Regenerate them all
 with `npm run screenshots -w apps/web`.
 
+### Pages
+
+| Page               | Who can open it                                                                   |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `/`                | Anyone                                                                            |
+| `/join`            | Anyone. `?source=spring-webinar` records where a campaign link came from          |
+| `/sign-in`         | Anyone. Members are sent on to the members area                                   |
+| `/forgot-password` | Anyone                                                                            |
+| `/reset-password`  | Anyone with the emailed link                                                      |
+| `/members`         | Active members. Signed out: sent to sign in. No membership: "Membership required" |
+| `/members/:slug`   | Same as `/members`                                                                |
+
+Signing out is a button in the header.
+
 ## Acceptance criteria
 
 Each criterion is a `describe` block named after it in
-[`apps/api/test/acceptance/acceptance.test.ts`](apps/api/test/acceptance/acceptance.test.ts). The tests drive the
-real NestJS app over HTTP with an in-memory GoHighLevel fake. When `DATABASE_URL` is set (always
-in CI), the whole file runs a second time against Postgres.
+[`acceptance.test.ts`](apps/api/test/acceptance/acceptance.test.ts). The tests drive the real NestJS
+app over HTTP with an in-memory GoHighLevel fake. When `DATABASE_URL` is set (always in CI), the
+whole file runs a second time against Postgres.
 
 | #   | Criterion                                                            | What the test checks                                                                                                                                                 |
 | --- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,16 +105,21 @@ The browser tests in [`apps/web/e2e`](apps/web/e2e/members.spec.ts) repeat AC1, 
 the real pages, with the Next.js production build talking to the real API. They also cover joining,
 the Back button after signing out, and a member whose membership was cancelled.
 
-Around them: unit tests for normalisation, validation and the contact write policy, the
-GoHighLevel client against a mocked `fetch` (request shapes, retries, no token in errors) and over
-HTTP against a [server that follows GoHighLevel's published API rules](apps/api/test/helpers/ghl-server.ts), the
-password hasher and tokens, config validation, and a storage contract suite that holds the
-in-memory and Postgres stores to the same behaviour.
+[`gohighlevel.test.ts`](apps/api/test/integration/gohighlevel.test.ts) repeats AC1 to AC3 with the
+real GoHighLevel client in place of the fake. It talks HTTP to a
+[stand-in server](apps/api/test/helpers/ghl-server.ts) that follows
+[GoHighLevel's published API spec](https://github.com/GoHighLevel/highlevel-api-docs/blob/main/apps/contacts.json),
+including its less obvious rules: unsubscribes stored per channel, upsert matching by phone, lookups
+matching additional emails, and tags being replaced on update.
+
+Around them: unit tests for normalisation, validation, the contact write policy, the GoHighLevel
+client's requests, retries and errors, the password hasher and tokens, and config validation. A
+storage contract suite holds the in-memory and Postgres stores to the same behaviour.
 
 ## Test results
 
 Real output, captured on Node 22 with the in-memory store. `npm run evidence`
-([`apps/api/scripts/acceptance-evidence.ts`](apps/api/scripts/acceptance-evidence.ts)) sends the same requests as the
+([`acceptance-evidence.ts`](apps/api/scripts/acceptance-evidence.ts)) sends the same requests as the
 main test for each criterion, through the same app and CRM fake, and prints what came back. `>` is
 the request and `<` is the response. Contact ids are random, so they differ on each run. In AC4 the
 member has already joined, and the one-time reset token is replaced with a placeholder.
@@ -229,6 +264,23 @@ RUN  v5.1.2 D:/assessment/crm-assessment/apps/api
    Duration  4.43s (import 63%, tests 30%, transform 7%)
 ```
 
+AC1 to AC3 through the real GoHighLevel client,
+`npx vitest run --reporter=verbose test/integration/gohighlevel.test.ts`, in `apps/api`
+
+```text
+ ✓ test/integration/gohighlevel.test.ts > capture through the real GoHighLevel client > AC1: a missing email sends nothing to GoHighLevel 220ms
+ ✓ test/integration/gohighlevel.test.ts > capture through the real GoHighLevel client > creates a new contact with its sources, consent and member tag 77ms
+ ✓ test/integration/gohighlevel.test.ts > capture through the real GoHighLevel client > AC2: updates the existing contact, keeping its tags and first-touch source 44ms
+ ✓ test/integration/gohighlevel.test.ts > capture through the real GoHighLevel client > AC2: a match on an additional email does not replace the primary email 33ms
+ ✓ test/integration/gohighlevel.test.ts > capture through the real GoHighLevel client > AC3: a withdrawal through the consent field survives a ticked box 26ms
+ ✓ test/integration/gohighlevel.test.ts > capture through the real GoHighLevel client > AC3: a withdrawal through an email unsubscribe survives a ticked box 50ms
+ ✓ test/integration/gohighlevel.test.ts > capture through the real GoHighLevel client > AC3: a withdrawal through a permanent email opt-out survives a ticked box 71ms
+ ✓ test/integration/gohighlevel.test.ts > capture through the real GoHighLevel client > AC3: a withdrawal through Do Not Disturb survives a ticked box 66ms
+ ✓ test/integration/gohighlevel.test.ts > capture through the real GoHighLevel client > AC3: protected fields survive when upsert finds the contact by phone 81ms
+ Test Files  1 passed (1)
+      Tests  9 passed (9)
+```
+
 Whole API suite, `npm run test:api`:
 
 ```text
@@ -236,7 +288,7 @@ Whole API suite, `npm run test:api`:
       Tests  120 passed (120)
 ```
 
-CI also runs the storage-backed tests against Postgres, so its total is higher.
+In CI the storage-backed tests run on Postgres as well, which brings the total to 150.
 
 Web app, `npm run test:web`:
 
@@ -291,9 +343,9 @@ in a CRM: password hashes and session state.
 
 | Field                            | Where in GoHighLevel                   | Rule                                                                                                                                                              |
 | -------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `email`                          | built-in                               | Normalised. The match key.                                                                                                                                        |
+| `email`                          | built-in                               | Normalised. The match key. Set on new contacts, never changed by an update.                                                                                       |
 | `firstName`, `lastName`, `phone` | built-in                               | Updated only when the form sends a value, so a short form never blanks out a longer one.                                                                          |
-| first-touch source               | custom field + built-in `source`       | **Protected.** Written only while empty. `source` is set on create only.                                                                                          |
+| first-touch source               | custom field + built-in `source`       | **Protected.** Written only while empty. `source` is set on new contacts only.                                                                                    |
 | last-touch source                | custom field                           | Updated on every submission.                                                                                                                                      |
 | consent status                   | custom field (`granted` / `withdrawn`) | **Protected.** A ticked box can grant; nothing a form sends can undo `withdrawn`. An email unsubscribe or Do Not Disturb on the contact also counts as withdrawn. |
 | `member` tag                     | tags                                   | Added on join through `POST /contacts/{id}/tags`, which adds without replacing other tags.                                                                        |
@@ -302,10 +354,11 @@ Withdrawals come from the CRM side (an unsubscribe, a GoHighLevel workflow, or s
 a form. An unticked consent box means "no change", not "withdraw", because forms often leave the
 box out entirely.
 
-The protection lives in one pure function, [`planContactWrite`](apps/api/src/domain/contact-policy.ts).
-It decides what may be sent, and a protected field is protected by never being sent. GoHighLevel's
-PUT overwrites whatever it receives, and the in-memory fake behaves the same way, so the tests
-would catch a protected field slipping through.
+The protection lives in one pure module, [`contact-policy.ts`](apps/api/src/domain/contact-policy.ts).
+`planContactWrite` decides what may be sent, and a protected field is protected by never being sent.
+The GoHighLevel client applies the same rule again if an upsert turns out to match an existing
+contact. GoHighLevel's PUT overwrites whatever it receives, and the in-memory fake behaves the same
+way, so the tests would catch a protected field slipping through.
 
 ### Postgres (Prisma)
 
@@ -336,9 +389,12 @@ created_at, updated_at                                      created_at
 | GET    | `/api/auth/me`                     |                                                                                  | `200` with the member, or `401`                                                                                                                                 |
 | POST   | `/api/auth/password-reset`         | `email`                                                                          | Always `202`                                                                                                                                                    |
 | POST   | `/api/auth/password-reset/confirm` | `token`, `password`                                                              | `200`, or `400` for a bad, used or expired token                                                                                                                |
-| GET    | `/api/content/:slug`               |                                                                                  | Public content                                                                                                                                                  |
+| GET    | `/api/content[/:slug]`             |                                                                                  | Public content                                                                                                                                                  |
 | GET    | `/api/members/content[/:slug]`     |                                                                                  | Gated content. `401` signed out, `403` without membership                                                                                                       |
 | GET    | `/health`                          |                                                                                  | `200`                                                                                                                                                           |
+
+Capture, sign-in and password reset answer `429` after too many attempts from one address, and every
+endpoint that takes a body answers `422` when it is invalid.
 
 The capture endpoint accepts JSON and plain HTML form posts (`application/x-www-form-urlencoded`,
 where a ticked checkbox arrives as `on`). Errors always have the shape
@@ -356,12 +412,12 @@ curl -b jar localhost:3000/api/members/content/member-guide
 
 **Stack.** TypeScript throughout, on Node 22. The API is NestJS 12 with Prisma, Postgres and Zod,
 tested with Vitest and Supertest. The web app is Next.js 16 with React 19, tested with Testing
-Library and Playwright. Nest suits an API with a security boundary: the gate is a guard, validation is a pipe, and
-every error response comes from one exception filter.
+Library and Playwright. Nest suits an API with a security boundary: the gate is a guard, validation
+is a pipe, and every error response comes from one exception filter.
 
 **One origin for the browser.** The browser only talks to the web app. [`proxy.ts`](apps/web/src/proxy.ts)
-passes `/api/*` through to the API, so the session cookie is first-party and CORS stays closed. The
-web app has no CRM credentials at all; only the API process does.
+passes `/api/*` through to the API, so the session cookie is first-party and the web app needs
+no CORS. The web app has no CRM credentials at all; only the API process does.
 
 **The API decides, the web app displays.** Validation rules live only in the API, and forms show the
 messages it returns next to each field. Members' pages are rendered on the server by calling the API
@@ -391,7 +447,8 @@ If GoHighLevel is down, the form gets a `502` with a retry message and no accoun
 **GoHighLevel client.** API v2 with a Private Integration token and the `Version` header. Each call
 has a timeout. `429` and `5xx` responses and network errors are retried with exponential backoff,
 honouring `Retry-After`; other `4xx` responses fail at once. Errors carry the upstream status but
-never the token or the request and response bodies.
+never the token or the request and response bodies. It uses four calls: `GET /contacts/search/duplicate`,
+`POST /contacts/upsert`, `PUT /contacts/{id}` and `POST /contacts/{id}/tags`.
 
 **Auth.**
 
@@ -422,9 +479,11 @@ from starting.
 3. Optionally, add a workflow that sets **Consent status** to `withdrawn` when a contact
    unsubscribes. An email unsubscribe or Do Not Disturb is already read as a withdrawal either way.
 
-To check the setup against the real account, run `npm run ghl:check -w apps/api`. It puts one test
-contact through AC1 to AC3 and then deletes it. Use a test sub-account if yours has workflows that
-react to new contacts.
+**Live check.** With those values in `apps/api/.env`, run `npm run ghl:check -w apps/api`
+([`ghl-live-check.ts`](apps/api/scripts/ghl-live-check.ts)). It needs no database. It puts one test
+contact through AC1 to AC3 using the real app and the real account, then deletes that contact. Use a
+test sub-account if yours has workflows that react to new contacts. This has been rehearsed against
+the stand-in server, but not yet run against a live account.
 
 ## CI
 
@@ -461,10 +520,11 @@ apps/
       mail/                  Mailer port, log mailer, in-memory outbox for tests
       lib/                   logger, per-email lock
     prisma/                  schema and migrations
-    scripts/                 prints the API evidence under "Test results"
+    scripts/                 evidence for "Test results", live GoHighLevel check
     test/
       acceptance/            AC1 to AC5, end to end over HTTP
-      integration/           HTTP behaviour, store contract (memory and Postgres)
+      integration/           HTTP behaviour, GoHighLevel client over HTTP, store contract
+      helpers/               test app with fakes, GoHighLevel stand-in server
       unit/                  pure logic, GoHighLevel client, security primitives, config
       e2e-server.ts          the API with fakes, for the web app's browser tests
   web/                     Next.js
@@ -480,6 +540,8 @@ docs/screenshots/
 
 ## Trade-offs and next steps
 
+- **Live GoHighLevel run.** The client follows the published API spec but has not been run against a
+  live account. The live check above is the first thing to do before real use.
 - **Email delivery.** The only mailer writes reset links to the log, so production config refuses
   to start until a real provider is added behind the `Mailer` interface (Resend, SES, or sending
   through GoHighLevel's conversations API).
