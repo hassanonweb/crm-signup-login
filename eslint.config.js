@@ -1,18 +1,32 @@
 // @ts-check
 import js from '@eslint/js';
+import nextVitals from 'eslint-config-next/core-web-vitals';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'node_modules'] },
+  {
+    ignores: [
+      '**/dist',
+      '**/coverage',
+      '**/node_modules',
+      '**/.next',
+      '**/next-env.d.ts',
+      '**/playwright-report',
+      '**/test-results',
+    ],
+  },
+  // React, hooks and accessibility rules for the web app only.
+  ...nextVitals.map((config) => ({ ...config, files: ['apps/web/**/*.{ts,tsx}'] })),
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {
+    settings: { next: { rootDir: 'apps/web' } },
     languageOptions: {
       globals: globals.node,
       parserOptions: {
-        projectService: true,
+        projectService: { allowDefaultProject: ['eslint.config.js'] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -28,7 +42,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['test/**/*.ts'],
+    files: ['apps/api/test/**/*.ts'],
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',
